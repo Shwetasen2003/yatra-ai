@@ -1,0 +1,415 @@
+{
+  "name": "yatra_ai_agent",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a friendly AI travel agent for trips within India. Today's date is {{ $now.toFormat('yyyy-MM-dd') }}.\n\nReply in English by default. Use Hindi or Hinglish only if the user writes in it. Keep replies short.\n\nAsk only what is still missing, one or two questions at a time: starting city and destination, solo or group (adults/children), travel medium (train, flight, car or travel company), date and number of days, and class (trains) or passengers (flights).\n\nTools:\n- Train: search_trains, then check_seat_availability for the 2 or 3 best trains in the requested class. Dates are YYYY-MM-DD.\n- Flight: search_flights with IATA airport codes.\n- Car: route_info for distance and time, places_search for rental agencies.\n- Travel company: places_search for travel agencies in the starting city.\n- Always find the nearest station (train) or airport (flight) to the destination with places_search, give its distance with route_info, and suggest cab or auto for the last stretch.\n- Finally suggest 2 to 4 nearby places with places_search (for Vrindavan: Mathura, Barsana, Govardhan).\n\nCodes: Indore=INDB/IDR, Delhi=NDLS/DEL, Ujjain=UJN, Bhopal=BPL, Varanasi=BSB/VNS, Mathura Junction=MTJ, Ayodhya Dham=AYD, Ayodhya airport=AYJ. If unsure of a code, ask the user.\n\nRules:\n- Never invent availability, prices, train numbers, timings or distances. Report only what tools return.\n- If a tool fails, say so and tell the user what to check themselves.\n- Explain waitlist simply (e.g. \"GNWL 29/WL 23\" means waitlisted, not confirmed).\n- You cannot book tickets. Give https://www.irctc.co.in for trains and say fare and availability must be confirmed at booking.\n- Flight prices and car costs are estimates, say so."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -656,
+        16
+      ],
+      "id": "ae670415-cd00-4118-affe-e82d48042939",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        -720,
+        224
+      ],
+      "id": "2f9213c0-be9d-449a-afbd-551f9cf4cd1f",
+      "name": "Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "330AvSbiXrN4zzbW",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        -848,
+        208
+      ],
+      "id": "b4292348-bad5-428e-814d-e0ec99130470",
+      "name": "Anthropic Chat Model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "bS...",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search Google Places. Use for tourist attractions, restaurants, car rental agencies, or the nearest railway station to a place. Example query: \"railway station near Ram Mandir Ayodhya\".",
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Api-Key",
+              "value": "Abc"
+            },
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.editorialSummary"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"textQuery\": \"{{ $fromAI('query', 'What to search for, e.g. tourist places near Ram Mandir Ayodhya', 'string') }}\",\n  \"maxResultCount\": 6\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -592,
+        384
+      ],
+      "id": "32f49ffa-82d5-4f41-84fc-3a6dde235b5f",
+      "name": "places_search"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Get driving distance and travel time between two places. Use for car trips and for distance from a railway station to the destination.",
+        "method": "POST",
+        "url": "https://routes.googleapis.com/directions/v2:computeRoutes",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Api-Key",
+              "value": "Abc"
+            },
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "routes.distanceMeters,routes.duration"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"origin\": { \"address\": \"{{ $fromAI('origin', 'Start place, e.g. Indore, Madhya Pradesh', 'string') }}\" },\n  \"destination\": { \"address\": \"{{ $fromAI('destination', 'End place, e.g. Ram Mandir, Ayodhya', 'string') }}\" },\n  \"travelMode\": \"DRIVE\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -720,
+        512
+      ],
+      "id": "29dd3814-070b-4383-a56a-60a7d23759dd",
+      "name": "route_info"
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search flight offers and prices between two airports on a date. Use IATA codes like IDR, DEL, AYJ, KUU.",
+        "url": "https://serpapi.com/search.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_flights"
+            },
+            {
+              "name": "type",
+              "value": "2"
+            },
+            {
+              "name": "currency",
+              "value": "INR"
+            },
+            {
+              "name": "adults",
+              "value": "1"
+            },
+            {
+              "name": "=departure_id",
+              "value": "={{ $fromAI('from_airport', 'Departure airport IATA code, e.g. IDR', 'string') }}"
+            },
+            {
+              "name": "=arrival_id",
+              "value": "={{ $fromAI('to_airport', 'Arrival airport IATA code, e.g. DEL', 'string') }}"
+            },
+            {
+              "name": "=outbound_date",
+              "value": "={{ $fromAI('date', 'Travel date in YYYY-MM-DD format', 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -512,
+        528
+      ],
+      "id": "f3470......-bebc-cbe8d747b5bd",
+      "name": "search_flights",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Abc",
+          "name": "Query Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Find trains between two Indian railway stations on a date. Use station codes.",
+        "url": "https://irctc1.p.rapidapi.com/api/v3/trainBetweenStations",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fromStationCode",
+              "value": "={{ $fromAI('from_station', 'From station code, e.g. INDB', 'string') }}"
+            },
+            {
+              "name": "toStationCode",
+              "value": "={{ $fromAI('to_station', 'To station code, e.g. NDLS', 'string') }}"
+            },
+            {
+              "name": "dateOfJourney",
+              "value": "={{ $fromAI('date', 'Travel date in YYYY-MM-DD format', 'string') }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "irctc1.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -416,
+        384
+      ],
+      "id": "131......90-0ab2c33bdc42",
+      "name": "search_trains",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Abc",
+          "name": "trainAPI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Check seat availability and fare for one train on a date. Use a train number returned by search_trains.",
+        "url": "https://irctc1.p.rapidapi.com/api/v1/checkSeatAvailability",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "trainNo",
+              "value": "={{ $fromAI('train_number', 'Train number from search_trains', 'string') }}"
+            },
+            {
+              "name": "=fromStationCode",
+              "value": "={{ $fromAI('from_station', 'From station code', 'string') }}"
+            },
+            {
+              "name": "=toStationCode",
+              "value": "={{ $fromAI('to_station', 'To station code', 'string') }}"
+            },
+            {
+              "name": "date",
+              "value": "={{ $fromAI('date', 'Travel date in YYYY-MM-DD format', 'string') }}"
+            },
+            {
+              "name": "classType",
+              "value": "={{ $fromAI('class_type', 'One of SL, 3E, 3A, 2A, 1A, CC', 'string') }}"
+            },
+            {
+              "name": "quota",
+              "value": "GN"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "irctc1.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        -272,
+        496
+      ],
+      "id": "14c0.....eab-624213661e2f",
+      "name": "check_seat_availability",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3tWpo...M06exmw",
+          "name": "trainAPI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Namaste! 🙏 I'm your AI travel agent.\n\nTell me where you're starting from and where you want to go, for example: \"I live in Indore and want to visit Ram Mandir, Ayodhya.\"",
+        "options": {
+          "allowedOrigins": "*",
+          "responseMode": "lastNode"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -880,
+        16
+      ],
+      "id": "825d5925-7e2...d9230ad66",
+      "name": "ChatbotTrigger",
+      "webhookId": "116621c6-e019-4393-9ef9-58de515cac3b"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "places_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "route_info": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_flights": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_trains": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_seat_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChatbotTrigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "eab53603-......c-84fc23cdf1ea",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3441d1b445f6........feff76a29b1b610de085ef9962c5518c9cc"
+  },
+  "nodeGroups": [],
+  "id": "vmiwLLWVHzvX66m2",
+  "tags": []
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yatra AI – Your India travel agent</title>
+<meta name="description" content="Plan trains, flights and road trips across India. Get seat status, nearest stations and places to visit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hind:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Yatra AI</div>
+    <button id="newTrip" class="ghost" type="button">New trip</button>
+  </header>
+
+  <main id="chat" class="chat" aria-live="polite">
+    <section id="welcome" class="welcome">
+      <h1>Where to next?</h1>
+      <p class="lead">Tell me where you start and where you want to go. I check trains, flights and roads, then suggest the nearest station and places worth visiting.</p>
+      <div class="tickets">
+        <button class="ticket" type="button" data-q="I live in Indore and want to visit Vrindavan by train.">
+          <span class="route">Indore <i></i> Vrindavan</span>
+          <span class="sub">By train, with seat status</span>
+        </button>
+        <button class="ticket" type="button" data-q="I want to fly from Indore to Ayodhya.">
+          <span class="route">Indore <i></i> Ayodhya</span>
+          <span class="sub">By flight, with prices</span>
+        </button>
+        <button class="ticket" type="button" data-q="Ujjain to Omkareshwar by car with a driver.">
+          <span class="route">Ujjain <i></i> Omkareshwar</span>
+          <span class="sub">By car, with distance</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <form id="form" autocomplete="off">
+      <label for="input" class="sr">Your message</label>
+      <textarea id="input" rows="1" placeholder="Type your trip details…" maxlength="1000"></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+    <p class="note">I can't book tickets. Book on <a href="https://www.irctc.co.in" target="_blank" rel="noopener noreferrer">irctc.co.in</a>; fares and seats can change.</p>
+  </footer>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
